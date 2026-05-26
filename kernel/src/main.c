@@ -11,8 +11,55 @@
 #include "thread.h"
 #include "video.h"
 #include "vm.h"
+#include "vfs.h"
+#include "utils.h"
 
 int boot_hart_id;
+
+void vfs_basic1_test(void) {
+    struct file* f;
+    char buf[64] = {0};
+    int len;
+
+    uart_puts("----- VFS Basic Exercise 1 Test Start -----\n");
+    
+    if (vfs_open("/file.txt", O_CREAT, &f) == 0) {
+        uart_puts("[TEST] Opened /file.txt with O_CREAT\n");
+        len = vfs_write(f, "Operating Systems Capstone", 26);
+        uart_puts("Write success! Bytes written: ");
+        uart_hex(len);
+        uart_puts("\n");
+        vfs_close(f);
+        uart_puts("[TEST] Closed file after writing\n");
+    } else {
+        uart_puts("Failed to open /file.txt with O_CREAT\n");
+    }
+
+    if (vfs_open("/file.txt", 0, &f) == 0) {
+        uart_puts("[TEST] Opened /file.txt for reading\n");
+        len = vfs_read(f, buf, sizeof(buf) - 1);
+        uart_puts("[TEST] Read completed\n");
+        buf[len] = '\0';
+        uart_puts("Read content: ");
+        uart_puts(buf);
+        uart_puts("\nBytes read: ");
+        uart_hex(len);
+        uart_puts("\n");
+        uart_puts("[TEST] Closing file...\n");
+        vfs_close(f);
+        uart_puts("[TEST] File closed\n");
+    } else {
+        uart_puts("Failed to open /file.txt for reading\n");
+    }
+
+    if (strcmp(buf, "Operating Systems Capstone") == 0) {
+        uart_puts("VFS Basic Exercise 1 Test PASSED!\n");
+    } else {
+        uart_puts("VFS Basic Exercise 1 Test FAILED!\n");
+    }
+    
+    uart_puts("----- VFS Basic Exercise 1 Test End -----\n");
+}
 
 void main(int hart_id, void *dtb_ptr)
 {
@@ -37,29 +84,6 @@ void main(int hart_id, void *dtb_ptr)
         cpio_addr = (char *)__va(cpio_addr);
 
     drop_identity_map();
-        // 讀取 satp 控制暫存器
-    // unsigned long satp_val;
-    // asm volatile("csrr %0, satp" : "=r"(satp_val));
-
-    // uart_puts("\n[MMU Test] Current satp register value: ");
-    // uart_hex(satp_val);
-    // uart_puts("\n");
-
-    // // 解析 satp 欄位
-    // unsigned long mode = satp_val >> 60; // 取得最高 4 位的 MODE 欄位
-    // unsigned long ppn = satp_val & 0xfffffffffffUL; // 取得低位的分頁表實體頁框號 (PPN)
-
-    // if (mode == 8) {
-    //     uart_puts("[MMU Test] SUCCESS: MMU is actively running in Sv39 (3-level) mode!\n");
-    // } else if (mode == 0) {
-    //     uart_puts("[MMU Test] FAILED: MMU is turned off (Bare Mode).\n");
-    // } else {
-    //     uart_puts("[MMU Test] Running in another mode.\n");
-    // }
-
-    // uart_puts("[MMU Test] Root Page Table physical address (PPN * 4KB): ");
-    // uart_hex(ppn << 12);
-    // uart_puts("\n\n");
 
 
 #ifdef DEBUG
@@ -85,7 +109,6 @@ void main(int hart_id, void *dtb_ptr)
 
     /* Step 6: Install trap vector BEFORE enabling any interrupts. */
     trap_init();
-    uart_puts("[Trap] stvec installed.\n");
 
     /* Step 7: Start core timer. */
     core_timer_enable();
@@ -97,15 +120,20 @@ void main(int hart_id, void *dtb_ptr)
     plic_init();
     uart_intr_enable();
 
-    /* Step 9: Open global S-mode interrupts (timer + external). */
-    asm volatile("csrs sie, %0" :: "r"(SIE_SEIE));   //  enable external, 9th bit
-    // enable global interrupt and permit S-mode access to user pages (SUM)
-    asm volatile("csrs sstatus, %0" :: "r"(SSTATUS_SIE | SSTATUS_SUM));
-    uart_puts("[PLIC] UART0 interrupt routing enabled.\n");
+    // VFS & rootfs initialization
+    rootfs_init();
     
     // Bootstrap: create idle task for current context (main), set tp
     struct task_struct *idle_thread = thread_create(idle);
     asm volatile("mv tp, %0" : : "r"(idle_thread));
+
+    /* Step 9: Open global S-mode interrupts (timer + external). */
+    asm volatile("csrs sie, %0" :: "r"(SIE_SEIE));   //  enable external, 9th bit
+    // enable global interrupt and permit S-mode access to user pages (SUM)
+    asm volatile("csrs sstatus, %0" :: "r"(SSTATUS_SIE | SSTATUS_SUM));
+    
+    // 執行 Basic Exercise 1 功能性驗證
+    vfs_basic1_test();
 
     // Create shell as a separate thread
     thread_create(shell);

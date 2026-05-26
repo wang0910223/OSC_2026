@@ -46,3 +46,22 @@ void *memcpy(void *dest, const void *src, int n) {
         *d++ = *s++;
     return dest;
 }
+
+int strlen(const char *s) {
+    int len = 0;
+    while (*s++) len++;
+    return len;
+}
+
+char *strncpy(char *dest, const char *src, int n) {
+    char *d = dest;
+    while (n > 0 && *src) {
+        *d++ = *src++;
+        n--;
+    }
+    while (n > 0) {
+        *d++ = '\0';
+        n--;
+    }
+    return dest;
+}

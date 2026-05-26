@@ -63,16 +63,16 @@ void trap_handler(struct trap_frame *tf) {
   /* The first bit in scause means asynchronize interrupt (1) or synchronize exception (0) */
 
     // DEBUG USE
-    if (!(cause & SCAUSE_INTR_BIT) && cause != EXC_ECALL_U) {
-        // uart_disable_async();
-        uart_puts("=== S-Mode trap ===\n");
-        uart_puts("scause: ");
-        uart_hex(cause);
-        uart_puts("\n");
-        uart_puts("stval: ");
-        uart_hex(tf->stval);
-        uart_puts("\n");
-    }
+    // if (!(cause & SCAUSE_INTR_BIT) && cause != EXC_ECALL_U) {
+    //     // uart_disable_async();
+    //     uart_puts("=== S-Mode trap ===\n");
+    //     uart_puts("scause: ");
+    //     uart_hex(cause);
+    //     uart_puts("\n");
+    //     uart_puts("stval: ");
+    //     uart_hex(tf->stval);
+    //     uart_puts("\n");
+    // }
 
     // Case: Asynchronous Interrupts  (first bit is 1)
     if (cause & SCAUSE_INTR_BIT) {
