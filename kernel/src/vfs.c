@@ -157,3 +157,86 @@ int vfs_lookup(const char* pathname, struct vnode** target) {
     *target = curr_node;
     return 0;
 }
+
+int vfs_mkdir(const char* pathname) {
+    int last_slash = -1;
+    int len = strlen(pathname);
+    for (int i = 0; i < len; i++) {
+        if (pathname[i] == '/') last_slash = i;
+    }
+    
+    char dirname[PATH_MAX] = {0};
+    if (last_slash == -1) {
+        dirname[0] = '\0';
+    } else {
+        strncpy(dirname, pathname, last_slash);
+        if (last_slash == 0) {
+            dirname[0] = '/';
+            dirname[1] = '\0';
+        }
+    }
+    
+    const char* filename = pathname + last_slash + 1;
+    if (strlen(filename) == 0) return -1;
+    
+    struct vnode* dir_vnode = NULL;
+    if (vfs_lookup(dirname, &dir_vnode) != 0) {
+        return -1;
+    }
+    
+    if (!dir_vnode || !dir_vnode->v_ops || !dir_vnode->v_ops->mkdir) {
+        return -1;
+    }
+    
+    struct vnode* target = NULL;
+    return dir_vnode->v_ops->mkdir(dir_vnode, &target, filename);
+}
+
+int vfs_mount(const char* target, const char* filesystem) {
+    struct filesystem* fs = NULL;
+    for (int i = 0; i < MAX_FS; i++) {
+        if (fs_list[i].name && strcmp(fs_list[i].name, filesystem) == 0) {
+            fs = &fs_list[i];
+            break;
+        }
+    }
+    if (!fs) {
+        uart_puts("vfs_mount: Filesystem not found\n");
+        return -1;
+    }
+    
+    struct vnode* mount_point_vnode = NULL;
+    if (vfs_lookup(target, &mount_point_vnode) != 0) {
+        uart_puts("vfs_mount: Mount point not found\n");
+        return -1;
+    }
+    
+    if (!mount_point_vnode) {
+        uart_puts("vfs_mount: Invalid mount point\n");
+        return -1;
+    }
+    
+    if (mount_point_vnode->mount != NULL) {
+        uart_puts("vfs_mount: Mount point already mounted\n");
+        return -1;
+    }
+    
+    // Basic protection: Ensure operations exist.
+    // In our VFS layer we can't directly read FS_DIR, but we can verify it has valid v_ops.
+    if (!mount_point_vnode->v_ops) {
+        uart_puts("vfs_mount: Target has no v_ops (not a valid directory node)\n");
+        return -1;
+    }
+    
+    struct mount* mnt = kmalloc(sizeof(struct mount));
+    if (!mnt) return -1;
+    
+    if (fs->setup_mount(fs, mnt) != 0) {
+        kfree(mnt);
+        return -1;
+    }
+    
+    mount_point_vnode->mount = mnt;
+    return 0;
+}
+

@@ -22,6 +22,7 @@ static int tmpfs_read(struct file* file, void* buf, size_t len);
 static int tmpfs_write(struct file* file, const void* buf, size_t len);
 static int tmpfs_lookup(struct vnode* dir_node, struct vnode** target, const char* component_name);
 static int tmpfs_create(struct vnode* dir_node, struct vnode** target, const char* component_name);
+static int tmpfs_mkdir(struct vnode* dir_node, struct vnode** target, const char* component_name);
 
 static struct file_operations tmpfs_file_ops = {
     .open = tmpfs_open,
@@ -32,7 +33,8 @@ static struct file_operations tmpfs_file_ops = {
 
 static struct vnode_operations tmpfs_vnode_ops = {
     .lookup = tmpfs_lookup,
-    .create = tmpfs_create
+    .create = tmpfs_create,
+    .mkdir = tmpfs_mkdir
 };
 
 static struct vnode* tmpfs_create_vnode(enum fsnode_type type) {
@@ -178,3 +180,41 @@ static int tmpfs_create(struct vnode* dir_node, struct vnode** target, const cha
     *target = new_vn;
     return 0;
 }
+
+static int tmpfs_mkdir(struct vnode* dir_node, struct vnode** target, const char* component_name) {
+    struct tmpfs_vnode* dentry = dir_node->internal;
+    if (dentry->type != FS_DIR) return -1;
+    
+    // check if the file already exists, if it exists, return -1 (error)
+    for (int i = 0; i < TMPFS_MAX_DIR_ENTRY; i++) {
+        if (dentry->entry[i]) {
+            struct tmpfs_vnode* inode = dentry->entry[i]->internal;
+            if (strcmp(inode->name, component_name) == 0) {
+                return -1;
+            }
+        }
+    }
+    
+    // find a empty slot to create the new directory
+    int slot = -1;
+    for (int i = 0; i < TMPFS_MAX_DIR_ENTRY; i++) {
+        if (!dentry->entry[i]) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot == -1) return -1;
+    
+    // create the new directory vnode and fill the information
+    struct vnode* new_vn = tmpfs_create_vnode(FS_DIR);
+    if (!new_vn) return -1;
+    
+    struct tmpfs_vnode* new_tvn = new_vn->internal;
+    strncpy(new_tvn->name, component_name, TMPFS_MAX_FILE_NAME - 1);
+    new_tvn->name[TMPFS_MAX_FILE_NAME - 1] = '\0';
+    
+    dentry->entry[slot] = new_vn;
+    *target = new_vn;
+    return 0;
+}
+

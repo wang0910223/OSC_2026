@@ -61,6 +61,63 @@ void vfs_basic1_test(void) {
     uart_puts("----- VFS Basic Exercise 1 Test End -----\n");
 }
 
+void vfs_basic2_test(void) {
+    struct file* f;
+    char buf[64] = {0};
+    int len;
+
+    uart_puts("----- VFS Basic Exercise 2 Test Start -----\n");
+
+    // 1. Create mount directory
+    if (vfs_mkdir("/mnt") != 0) {
+        uart_puts("Failed to mkdir /mnt\n");
+        return;
+    }
+    uart_puts("[TEST] mkdir /mnt success\n");
+
+    // 2. Mount new tmpfs on /mnt
+    if (vfs_mount("/mnt", "tmpfs") != 0) {
+        uart_puts("Failed to mount tmpfs on /mnt\n");
+        return;
+    }
+    uart_puts("[TEST] mount tmpfs on /mnt success\n");
+
+    // 3. Create a file inside /mnt (cross mount point)
+    if (vfs_open("/mnt/file.txt", O_CREAT, &f) == 0) {
+        uart_puts("[TEST] Opened /mnt/file.txt with O_CREAT\n");
+        len = vfs_write(f, "Multi-level VFS Mount Test", 27);
+        uart_puts("Write success! Bytes written: ");
+        uart_hex(len);
+        uart_puts("\n");
+        vfs_close(f);
+    } else {
+        uart_puts("Failed to open /mnt/file.txt with O_CREAT\n");
+        return;
+    }
+
+    // 4. Read back the file
+    if (vfs_open("/mnt/file.txt", 0, &f) == 0) {
+        uart_puts("[TEST] Opened /mnt/file.txt for reading\n");
+        len = vfs_read(f, buf, sizeof(buf) - 1);
+        buf[len] = '\0';
+        uart_puts("Read content: ");
+        uart_puts(buf);
+        uart_puts("\n");
+        vfs_close(f);
+    } else {
+        uart_puts("Failed to open /mnt/file.txt for reading\n");
+        return;
+    }
+
+    if (strcmp(buf, "Multi-level VFS Mount Test") == 0) {
+        uart_puts("VFS Basic Exercise 2 Test PASSED!\n");
+    } else {
+        uart_puts("VFS Basic Exercise 2 Test FAILED!\n");
+    }
+    
+    uart_puts("----- VFS Basic Exercise 2 Test End -----\n");
+}
+
 void main(int hart_id, void *dtb_ptr)
 {
     boot_hart_id = hart_id;
@@ -132,8 +189,11 @@ void main(int hart_id, void *dtb_ptr)
     // enable global interrupt and permit S-mode access to user pages (SUM)
     asm volatile("csrs sstatus, %0" :: "r"(SSTATUS_SIE | SSTATUS_SUM));
     
-    // 執行 Basic Exercise 1 功能性驗證
+    // lab7 Basic Exercise 1 
     vfs_basic1_test();
+    
+    // lab7 Basic Exercise 2 
+    vfs_basic2_test();
 
     // Create shell as a separate thread
     thread_create(shell);

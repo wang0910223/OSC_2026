@@ -49,6 +49,9 @@ struct vnode_operations {
     int (*create)(struct vnode* dir_node,
                   struct vnode** target,
                   const char* component_name);
+    int (*mkdir)(struct vnode* dir_node,
+                 struct vnode** target,
+                 const char* component_name);
 };
 
 /* VFS 全域變數與 API */
@@ -62,6 +65,8 @@ int vfs_close(struct file* file);
 int vfs_read(struct file* file, void* buf, size_t len);
 int vfs_write(struct file* file, const void* buf, size_t len);
 int vfs_lookup(const char* pathname, struct vnode** target);
+int vfs_mkdir(const char* pathname);
+int vfs_mount(const char* target, const char* filesystem);
 
 /* Tmpfs 接口宣告 */
 int tmpfs_setup_mount(struct filesystem* fs, struct mount* mnt);
