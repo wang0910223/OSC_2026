@@ -4,6 +4,91 @@
 #include "../include/video.h"
 #include "../include/vm.h"
 #include "../include/kmalloc.h"
+#include "../include/vfs.h"
+
+// For directory check in chdir
+enum fsnode_type { FS_DIR, FS_FILE };
+struct tmpfs_vnode {
+    enum fsnode_type type;
+};
+
+long sys_open(const char *pathname, int flags) {
+    struct task_struct* curr = get_current();
+    int fd = -1;
+    for (int i = 0; i < 16; i++) {
+        if (!curr->fd_table[i]) {
+            fd = i;
+            break;
+        }
+    }
+    if (fd == -1) return -1;
+
+    struct file* file = NULL;
+    int ret = vfs_open(pathname, flags, &file);
+    if (ret < 0) return ret;
+
+    curr->fd_table[fd] = file;
+    return fd;
+}
+
+long sys_close(int fd) {
+    if (fd < 0 || fd >= 16) return -1;
+    struct task_struct* curr = get_current();
+    struct file* file = curr->fd_table[fd];
+    if (!file) return -1;
+
+    int ret = vfs_close(file);
+    curr->fd_table[fd] = NULL;
+    return ret;
+}
+
+long sys_read(int fd, void *buf, unsigned long count) {
+    if (fd < 0 || fd >= 16) return -1;
+    struct task_struct* curr = get_current();
+    struct file* file = curr->fd_table[fd];
+    if (!file) return -1;
+
+    return vfs_read(file, buf, count);
+}
+
+long sys_write(int fd, const void *buf, unsigned long count) {
+    if (fd < 0 || fd >= 16) return -1;
+    struct task_struct* curr = get_current();
+    struct file* file = curr->fd_table[fd];
+    if (!file) return -1;
+
+    return vfs_write(file, buf, count);
+}
+
+long sys_mkdir(const char *pathname, unsigned mode) {
+    return vfs_mkdir(pathname);
+}
+
+long sys_mount(const char *src, const char *target, const char *filesystem, unsigned long flags, const void *data) {
+    return vfs_mount(target, filesystem);
+}
+
+long sys_chdir(const char *path) {
+    struct task_struct* curr = get_current();
+    char norm_path[256];
+    normalize_path(curr->cwd_path, path, norm_path);
+
+    struct vnode* target = NULL;
+    int ret = vfs_lookup(norm_path, &target);
+    if (ret != 0) return ret;
+
+    if (target && target->internal) {
+        struct tmpfs_vnode* tvn = (struct tmpfs_vnode*)target->internal;
+        if (tvn->type != FS_DIR) {
+            return -1;
+        }
+    }
+
+    curr->cwd = target;
+    strcpy(curr->cwd_path, norm_path);
+    return 0;
+}
+
 
 long do_mmap(void *addr, unsigned long length, int prot, int flags) {
     if (length == 0) return -1;
@@ -182,6 +267,27 @@ void syscall_handler(struct trap_frame *tf) {
             ret = do_mmap(addr, length, prot, flags);
             break;
         }
+        case SYS_open:
+            ret = sys_open((const char*)tf->a0, (int)tf->a1);
+            break;
+        case SYS_close:
+            ret = sys_close((int)tf->a0);
+            break;
+        case SYS_read:
+            ret = sys_read((int)tf->a0, (void*)tf->a1, (unsigned long)tf->a2);
+            break;
+        case SYS_write:
+            ret = sys_write((int)tf->a0, (const void*)tf->a1, (unsigned long)tf->a2);
+            break;
+        case SYS_mkdir:
+            ret = sys_mkdir((const char*)tf->a0, (unsigned)tf->a1);
+            break;
+        case SYS_mount:
+            ret = sys_mount((const char*)tf->a0, (const char*)tf->a1, (const char*)tf->a2, tf->a3, (const void*)tf->a4);
+            break;
+        case SYS_chdir:
+            ret = sys_chdir((const char*)tf->a0);
+            break;
         default:
             uart_puts("Unknown syscall: ");
             uart_dec(syscall_num);

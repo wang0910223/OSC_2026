@@ -1,6 +1,7 @@
 #include "vfs.h"
 #include "kmalloc.h"
 #include "utils.h"
+#include "thread.h"
 
 #define MAX_FS   16
 #define PATH_MAX 255
@@ -9,6 +10,63 @@ struct mount* rootfs = NULL;
 
 // An array that record all filesystems types that have been registered to VFS
 static struct filesystem fs_list[MAX_FS] = {0};
+
+void normalize_path(const char* cwd, const char* path, char* out) {
+    char temp[512];
+    
+    // 1. Absolute vs relative
+    if (path[0] == '/') {
+        strncpy(temp, path, sizeof(temp) - 1);
+    } else {
+        int cwd_len = strlen(cwd);
+        strncpy(temp, cwd, sizeof(temp) - 1);
+        if (cwd_len > 0 && cwd[cwd_len - 1] != '/') {
+            strncat(temp, "/", sizeof(temp) - strlen(temp) - 1);
+        }
+        strncat(temp, path, sizeof(temp) - strlen(temp) - 1);
+    }
+    temp[sizeof(temp) - 1] = '\0';
+
+    // 2. Parse components
+    char components[32][64];
+    int comp_count = 0;
+    
+    char* p = temp;
+    while (*p) {
+        while (*p == '/') p++;
+        if (!*p) break;
+        
+        char* start = p;
+        while (*p && *p != '/') p++;
+        int len = p - start;
+        if (len >= 64) len = 63;
+        
+        char comp[64];
+        memcpy(comp, start, len);
+        comp[len] = '\0';
+        
+        if (strcmp(comp, ".") == 0) {
+            // ignore
+        } else if (strcmp(comp, "..") == 0) {
+            if (comp_count > 0) comp_count--; 
+        } else {
+            if (comp_count < 32) {
+                strcpy(components[comp_count++], comp);
+            }
+        }
+    }
+    
+    // 3. Reconstruct
+    out[0] = '/';
+    out[1] = '\0';
+    for (int i = 0; i < comp_count; i++) {
+        int out_len = strlen(out);
+        if (out_len > 1) {
+            strncat(out, "/", PATH_MAX - out_len - 1);
+        }
+        strncat(out, components[i], PATH_MAX - strlen(out) - 1);
+    }
+}
 
 void rootfs_init() {
     rootfs = kmalloc(sizeof(struct mount));
@@ -38,15 +96,20 @@ int register_filesystem(struct filesystem* fs) {
 }
 
 int vfs_open(const char* pathname, int flags, struct file** target) {
+    char norm_path[PATH_MAX];
+    struct task_struct* curr_task = get_current();
+    const char* cwd = (curr_task && curr_task->cwd_path[0]) ? curr_task->cwd_path : "/";
+    normalize_path(cwd, pathname, norm_path);
+
     struct vnode* vnode = NULL;
     
     // if the pathname does not exist , then we create it if the O_CREAT flag is set
-    if (vfs_lookup(pathname, &vnode) != 0) {
+    if (vfs_lookup(norm_path, &vnode) != 0) {
         if (flags & O_CREAT) {
             int last_slash = -1;
-            int len = strlen(pathname);
+            int len = strlen(norm_path);
             for (int i = 0; i < len; i++) {
-                if (pathname[i] == '/') last_slash = i;
+                if (norm_path[i] == '/') last_slash = i;
             }
             
             // the path of the directory that contains the target file   
@@ -55,7 +118,7 @@ int vfs_open(const char* pathname, int flags, struct file** target) {
                 // if no slah, it means it's a relative path and the file is in the current directory
                 dirname[0] = '\0';
             } else {
-                strncpy(dirname, pathname, last_slash);
+                strncpy(dirname, norm_path, last_slash);
                 
                 // hadle the root directory case 
                 if (last_slash == 0) {
@@ -65,7 +128,7 @@ int vfs_open(const char* pathname, int flags, struct file** target) {
             }
             
             // the target file name
-            const char* filename = pathname + last_slash + 1;
+            const char* filename = norm_path + last_slash + 1;
             
             struct vnode* dir_vnode = NULL;
             if (vfs_lookup(dirname, &dir_vnode) != 0) {
@@ -86,6 +149,7 @@ int vfs_open(const char* pathname, int flags, struct file** target) {
     f->f_pos = 0;
     f->vnode = vnode;
     f->f_ops = vnode->f_ops;
+    f->ref_count = 1;
     
     if (vnode->f_ops->open(vnode, &f) != 0) {
         kfree(f);
@@ -99,6 +163,10 @@ int vfs_open(const char* pathname, int flags, struct file** target) {
 int vfs_close(struct file* file) {
     uart_puts("[vfs_close] entered\n");
     if (!file) return -1;
+    file->ref_count--;
+    if (file->ref_count > 0) {
+        return 0;
+    }
     uart_puts("[vfs_close] calling f_ops->close\n");
     return file->f_ops->close(file);
 }
@@ -114,21 +182,28 @@ int vfs_write(struct file* file, const void* buf, size_t len) {
 }
 
 int vfs_lookup(const char* pathname, struct vnode** target) {
-    if (strlen(pathname) == 0 || strcmp(pathname, "/") == 0) {
-        *target = rootfs->root;
+    char norm_path[PATH_MAX];
+    struct task_struct* curr_task = get_current();
+    const char* cwd = (curr_task && curr_task->cwd_path[0]) ? curr_task->cwd_path : "/";
+    normalize_path(cwd, pathname, norm_path);
+
+    struct vnode* root_node = (curr_task && curr_task->root) ? curr_task->root : rootfs->root;
+
+    if (strcmp(norm_path, "/") == 0) {
+        *target = root_node;
         return 0;
     }
     
-    struct vnode* curr_node = rootfs->root;
+    struct vnode* curr_node = root_node;
     char component[PATH_MAX] = {0};
     int idx = 0;
-    int len = strlen(pathname);
+    int len = strlen(norm_path);
     
     int start = 0;
-    if (pathname[0] == '/') start = 1;
+    if (norm_path[0] == '/') start = 1;
     
     for (int i = start; i < len; i++) {
-        if (pathname[i] == '/') {
+        if (norm_path[i] == '/') {
             component[idx] = '\0';
             if (idx > 0) {
                 if (curr_node->v_ops->lookup(curr_node, &curr_node, component) != 0) {
@@ -159,24 +234,29 @@ int vfs_lookup(const char* pathname, struct vnode** target) {
 }
 
 int vfs_mkdir(const char* pathname) {
+    char norm_path[PATH_MAX];
+    struct task_struct* curr_task = get_current();
+    const char* cwd = (curr_task && curr_task->cwd_path[0]) ? curr_task->cwd_path : "/";
+    normalize_path(cwd, pathname, norm_path);
+
     int last_slash = -1;
-    int len = strlen(pathname);
+    int len = strlen(norm_path);
     for (int i = 0; i < len; i++) {
-        if (pathname[i] == '/') last_slash = i;
+        if (norm_path[i] == '/') last_slash = i;
     }
     
     char dirname[PATH_MAX] = {0};
     if (last_slash == -1) {
         dirname[0] = '\0';
     } else {
-        strncpy(dirname, pathname, last_slash);
+        strncpy(dirname, norm_path, last_slash);
         if (last_slash == 0) {
             dirname[0] = '/';
             dirname[1] = '\0';
         }
     }
     
-    const char* filename = pathname + last_slash + 1;
+    const char* filename = norm_path + last_slash + 1;
     if (strlen(filename) == 0) return -1;
     
     struct vnode* dir_vnode = NULL;
@@ -193,6 +273,11 @@ int vfs_mkdir(const char* pathname) {
 }
 
 int vfs_mount(const char* target, const char* filesystem) {
+    char norm_target[PATH_MAX];
+    struct task_struct* curr_task = get_current();
+    const char* cwd = (curr_task && curr_task->cwd_path[0]) ? curr_task->cwd_path : "/";
+    normalize_path(cwd, target, norm_target);
+
     struct filesystem* fs = NULL;
     for (int i = 0; i < MAX_FS; i++) {
         if (fs_list[i].name && strcmp(fs_list[i].name, filesystem) == 0) {
@@ -206,7 +291,7 @@ int vfs_mount(const char* target, const char* filesystem) {
     }
     
     struct vnode* mount_point_vnode = NULL;
-    if (vfs_lookup(target, &mount_point_vnode) != 0) {
+    if (vfs_lookup(norm_target, &mount_point_vnode) != 0) {
         uart_puts("vfs_mount: Mount point not found\n");
         return -1;
     }

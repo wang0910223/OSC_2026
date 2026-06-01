@@ -65,3 +65,20 @@ char *strncpy(char *dest, const char *src, int n) {
     }
     return dest;
 }
+
+char *strcpy(char *dest, const char *src) {
+    char *d = dest;
+    while ((*d++ = *src++));
+    return dest;
+}
+
+char *strncat(char *dest, const char *src, int n) {
+    char *d = dest;
+    while (*d) d++;
+    while (n > 0 && *src) {
+        *d++ = *src++;
+        n--;
+    }
+    *d = '\0';
+    return dest;
+}

@@ -8,6 +8,7 @@
 #include "trap.h"
 #include "vm.h"
 #include "utils.h"
+#include "vfs.h"
 
 #define USER_SIGNAL_STACK 0x3fffffa000UL
 
@@ -143,6 +144,14 @@ void kill_zombies() {
     asm volatile("csrs sstatus, %0" :: "r"(saved_sstatus & 2));
 
     if (zombie_to_free) {
+        // Clean up open files
+        for (int i = 0; i < 16; i++) {
+            if (zombie_to_free->fd_table[i]) {
+                vfs_close(zombie_to_free->fd_table[i]);
+                zombie_to_free->fd_table[i] = NULL;
+            }
+        }
+
         if (zombie_to_free->pgd) {
             free_user_space(zombie_to_free->pgd);
             zombie_to_free->pgd = 0;
@@ -194,6 +203,19 @@ struct task_struct* thread_create(void (*threadfn)()) {
     task->signal_stack = 0;
 
     task->vma_list = 0;
+
+    // Initialize VFS context
+    if (rootfs) {
+        task->cwd = rootfs->root;
+        task->root = rootfs->root;
+    } else {
+        task->cwd = NULL;
+        task->root = NULL;
+    }
+    strcpy(task->cwd_path, "/");
+    for (int i = 0; i < 16; i++) {
+        task->fd_table[i] = NULL;
+    }
 
     enqueue(&run_queue, task);
     return task;
@@ -387,6 +409,17 @@ long do_fork(struct trap_frame *tf) {
     struct task_struct *parent = get_current();
     struct task_struct *child = thread_create(0); // 0 because we will overwrite context (already in user mode)
     
+    // Inherit VFS context
+    child->cwd = parent->cwd;
+    child->root = parent->root;
+    strcpy(child->cwd_path, parent->cwd_path);
+    for (int i = 0; i < 16; i++) {
+        child->fd_table[i] = parent->fd_table[i];
+        if (child->fd_table[i]) {
+            child->fd_table[i]->ref_count++;
+        }
+    }
+
     // --- Metadata Copy (Duplicate parent->vma_list to child) ---
     struct vm_area_struct *parent_vma = parent->vma_list;
     child->vma_list = NULL;
@@ -516,6 +549,14 @@ long do_waitpid(long pid) {
                         if (curr->pgd) {
                             free_user_space(curr->pgd);
                             curr->pgd = 0;
+                        }
+                        
+                        // Clean up open files
+                        for (int i = 0; i < 16; i++) {
+                            if (curr->fd_table[i]) {
+                                vfs_close(curr->fd_table[i]);
+                                curr->fd_table[i] = NULL;
+                            }
                         }
                         
                         // FREE ALL VMAs

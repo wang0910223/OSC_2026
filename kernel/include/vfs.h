@@ -21,7 +21,9 @@ struct file {
     size_t f_pos;
     struct file_operations* f_ops;
     int flags;
+    int ref_count;
 };
+
 
 // A mounted filesystem instance 
 // record the root node of the FS and the fs type
@@ -58,6 +60,7 @@ struct vnode_operations {
 extern struct mount* rootfs;
 
 void rootfs_init();
+void normalize_path(const char* cwd, const char* path, char* out);
 
 int register_filesystem(struct filesystem* fs);
 int vfs_open(const char* pathname, int flags, struct file** target);

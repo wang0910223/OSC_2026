@@ -185,6 +185,7 @@ void trap_handler(struct trap_frame *tf) {
 
                         // Invalidate the TLB for the modified address
                         asm volatile("sfence.vma %0, zero" : : "r"(fault_page_va) : "memory");
+                        asm volatile("fence.i" : : : "memory");
                         return; // Re-run instruction successfully
                     }
                 }
@@ -237,10 +238,10 @@ void trap_handler(struct trap_frame *tf) {
                     if (target_vma->vm_prot & 4) page_prot |= PAGE_EXEC;
                     if (page_prot & PAGE_WRITE) page_prot |= PAGE_READ;
 
-                    // 向下對齊頁面邊界
                     unsigned long fault_page_va = tf->stval & ~(PAGE_SIZE - 1);
                     map_pages(curr->pgd, fault_page_va, PAGE_SIZE, __pa(page), page_prot);
                     asm volatile("sfence.vma zero, zero" : : : "memory");
+                    asm volatile("fence.i" : : : "memory");
                     return; // 順利排除分頁錯誤，重試執行
             }
         }

@@ -17,6 +17,13 @@
 #define SYS_sigreturn 11
 #define SYS_kill     12
 #define SYS_mmap     13
+#define SYS_open     14
+#define SYS_close    15
+#define SYS_read     16
+#define SYS_write    17
+#define SYS_mkdir    18
+#define SYS_mount    19
+#define SYS_chdir    20
 
 #define PROT_NONE  0
 #define PROT_READ  1

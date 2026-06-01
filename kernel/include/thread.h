@@ -51,6 +51,12 @@ struct task_struct {
     int is_handling_signal;
     void *signal_stack;                 // temporary stack for handler
     struct trap_frame signal_saved_tf;  // deep copy of original user context
+
+    // VFS State
+    struct vnode* cwd;
+    struct vnode* root;
+    char cwd_path[256];
+    struct file* fd_table[16];
 };
 
 void idle();
