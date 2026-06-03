@@ -6,7 +6,7 @@
 
 #define SIGNAL_MAX 32
 
-#define STACK_SIZE 4096
+#define STACK_SIZE 16384
 
 enum thread_state {
     THREAD_RUNNING,

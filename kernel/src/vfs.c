@@ -28,30 +28,32 @@ void normalize_path(const char* cwd, const char* path, char* out) {
     temp[sizeof(temp) - 1] = '\0';
 
     // 2. Parse components
-    char components[32][64];
+    char* components[64];
     int comp_count = 0;
     
     char* p = temp;
     while (*p) {
-        while (*p == '/') p++;
+        while (*p == '/') {
+            *p = '\0';
+            p++;
+        }
         if (!*p) break;
         
         char* start = p;
         while (*p && *p != '/') p++;
-        int len = p - start;
-        if (len >= 64) len = 63;
         
-        char comp[64];
-        memcpy(comp, start, len);
-        comp[len] = '\0';
+        if (*p == '/') {
+            *p = '\0';
+            p++;
+        }
         
-        if (strcmp(comp, ".") == 0) {
+        if (strcmp(start, ".") == 0) {
             // ignore
-        } else if (strcmp(comp, "..") == 0) {
+        } else if (strcmp(start, "..") == 0) {
             if (comp_count > 0) comp_count--; 
         } else {
-            if (comp_count < 32) {
-                strcpy(components[comp_count++], comp);
+            if (comp_count < 64) {
+                components[comp_count++] = start;
             }
         }
     }
@@ -172,6 +174,9 @@ int vfs_close(struct file* file) {
 }
 
 int vfs_read(struct file* file, void* buf, size_t len) {
+    // uart_puts("[vfs_read]: len: ");
+    // uart_dec(len);
+    // uart_puts("\n");
     if (!file) return -1;
     return file->f_ops->read(file, buf, len);
 }
@@ -215,7 +220,7 @@ int vfs_lookup(const char* pathname, struct vnode** target) {
                 idx = 0;
             }
         } else {
-            component[idx++] = pathname[i];
+            component[idx++] = norm_path[i];
         }
     }
     

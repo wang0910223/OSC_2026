@@ -13,6 +13,7 @@
 #include "vm.h"
 #include "vfs.h"
 #include "utils.h"
+#include "../include/ramfs.h"
 
 int boot_hart_id;
 
@@ -118,6 +119,41 @@ void vfs_basic2_test(void) {
     uart_puts("----- VFS Basic Exercise 2 Test End -----\n");
 }
 
+void vfs_basic4_test(void) {
+    struct file* f;
+    char buf[64] = {0};
+    int len;
+
+    uart_puts("----- VFS Basic Exercise 4 Test Start -----\n");
+
+    if (vfs_open("/ramfs/vfs.bin", 0, &f) == 0) {
+        uart_puts("[TEST] Opened /ramfs/hello.txt\n");
+        len = vfs_read(f, buf, sizeof(buf) - 1);
+        buf[len] = '\0';
+        uart_puts("Read content: ");
+        uart_puts(buf);
+        uart_puts("\n");
+        vfs_close(f);
+    } else {
+        uart_puts("[TEST] Failed to open /ramfs/hello.txt\n");
+    }
+
+    if (vfs_open("/ramfs/test_write.txt", O_CREAT, &f) == 0) {
+        uart_puts("[TEST] Error: Managed to create file on read-only ramfs!\n");
+        vfs_close(f);
+    } else {
+        uart_puts("[TEST] Correctly failed to create file on ramfs\n");
+    }
+
+    if (vfs_mkdir("/ramfs/test_dir") == 0) {
+        uart_puts("[TEST] Error: Managed to mkdir on read-only ramfs!\n");
+    } else {
+        uart_puts("[TEST] Correctly failed to mkdir on ramfs\n");
+    }
+
+    uart_puts("----- VFS Basic Exercise 4 Test End -----\n");
+}
+
 void main(int hart_id, void *dtb_ptr)
 {
     boot_hart_id = hart_id;
@@ -180,6 +216,12 @@ void main(int hart_id, void *dtb_ptr)
     // VFS & rootfs initialization
     rootfs_init();
     
+    struct filesystem ramfs = {
+        .name = "ramfs",
+        .setup_mount = ramfs_setup_mount
+    };
+    register_filesystem(&ramfs);
+    
     // Bootstrap: create idle task for current context (main), set tp
     struct task_struct *idle_thread = thread_create(idle);
     asm volatile("mv tp, %0" : : "r"(idle_thread));
@@ -194,6 +236,13 @@ void main(int hart_id, void *dtb_ptr)
     
     // lab7 Basic Exercise 2 
     vfs_basic2_test();
+
+    // Mount ramfs for Basic Exercise 4
+    vfs_mkdir("/ramfs");
+    vfs_mount("/ramfs", "ramfs");
+
+    // lab7 Basic Exercise 4
+    vfs_basic4_test();
 
     // Create shell as a separate thread
     thread_create(shell);
