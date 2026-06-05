@@ -128,6 +128,7 @@ static int tmpfs_write(struct file* file, const void* buf, size_t len) {
     return len;
 }
 
+// return the target vnode if the component name is found in the directory
 static int tmpfs_lookup(struct vnode* dir_node, struct vnode** target, const char* component_name) {
     struct tmpfs_vnode* dentry = dir_node->internal;
     if (dentry->type != FS_DIR) return -1;

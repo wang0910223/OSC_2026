@@ -72,6 +72,7 @@ void normalize_path(const char* cwd, const char* path, char* out) {
 
 void rootfs_init() {
     rootfs = kmalloc(sizeof(struct mount));
+
     struct filesystem tmpfs = {
         .name = "tmpfs",
         .setup_mount = tmpfs_setup_mount
@@ -83,7 +84,9 @@ void rootfs_init() {
 }
 
 
-/* Register the fs type to the VFS list.
+/* 
+ * Copy the information of the parameter 'fs' into the 'fs_list' array.
+ * Register the fs type to the VFS list.
  * Then we can use the fs type name to mount the filesystem.
  */
 int register_filesystem(struct filesystem* fs) {
@@ -97,6 +100,10 @@ int register_filesystem(struct filesystem* fs) {
     return -1;
 }
 
+
+/*
+ * 
+ */
 int vfs_open(const char* pathname, int flags, struct file** target) {
     char norm_path[PATH_MAX];
     struct task_struct* curr_task = get_current();
@@ -108,20 +115,21 @@ int vfs_open(const char* pathname, int flags, struct file** target) {
     // if the pathname does not exist , then we create it if the O_CREAT flag is set
     if (vfs_lookup(norm_path, &vnode) != 0) {
         if (flags & O_CREAT) {
+
+            // find the last slash to separate the dirname and filename
             int last_slash = -1;
             int len = strlen(norm_path);
             for (int i = 0; i < len; i++) {
                 if (norm_path[i] == '/') last_slash = i;
             }
             
-            // the path of the directory that contains the target file   
+            // using `dirname` to save the path of the directory that contains the target file   
             char dirname[PATH_MAX] = {0};
             if (last_slash == -1) {
                 // if no slah, it means it's a relative path and the file is in the current directory
                 dirname[0] = '\0';
             } else {
                 strncpy(dirname, norm_path, last_slash);
-                
                 // hadle the root directory case 
                 if (last_slash == 0) {
                     dirname[0] = '/';
@@ -145,6 +153,7 @@ int vfs_open(const char* pathname, int flags, struct file** target) {
         }
     }
     
+    // create the opened file object
     struct file* f = kmalloc(sizeof(struct file));
     if (!f) return -1;
     f->flags = flags;
@@ -208,12 +217,18 @@ int vfs_lookup(const char* pathname, struct vnode** target) {
     if (norm_path[0] == '/') start = 1;
     
     for (int i = start; i < len; i++) {
+
+        // parsing and find each directory vnode
         if (norm_path[i] == '/') {
             component[idx] = '\0';
             if (idx > 0) {
+
+                // the lookup function will return the vnode in curr_node
                 if (curr_node->v_ops->lookup(curr_node, &curr_node, component) != 0) {
                     return -1;
                 }
+
+                // if the curr_node is a mount point, then move to the root of the mount point
                 while (curr_node->mount) {
                     curr_node = curr_node->mount->root;
                 }
@@ -224,6 +239,7 @@ int vfs_lookup(const char* pathname, struct vnode** target) {
         }
     }
     
+    // handle the last directory vnode
     if (idx > 0) {
         component[idx] = '\0';
         if (curr_node->v_ops->lookup(curr_node, &curr_node, component) != 0) {
@@ -250,6 +266,7 @@ int vfs_mkdir(const char* pathname) {
         if (norm_path[i] == '/') last_slash = i;
     }
     
+    // using the last slash to find the parent directory path
     char dirname[PATH_MAX] = {0};
     if (last_slash == -1) {
         dirname[0] = '\0';
@@ -277,6 +294,10 @@ int vfs_mkdir(const char* pathname) {
     return dir_vnode->v_ops->mkdir(dir_vnode, &target, filename);
 }
 
+/*
+ * Before mounting a FS, the FS should be registered in `fs_list[]`
+ * In this function, we find the filesystem object in the `fs_list[]` and then mount it
+ */
 int vfs_mount(const char* target, const char* filesystem) {
     char norm_target[PATH_MAX];
     struct task_struct* curr_task = get_current();
