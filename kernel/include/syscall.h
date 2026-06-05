@@ -24,6 +24,8 @@
 #define SYS_mkdir    18
 #define SYS_mount    19
 #define SYS_chdir    20
+#define SYS_lseek64  21
+#define SYS_ioctl    22
 
 #define PROT_NONE  0
 #define PROT_READ  1

@@ -89,6 +89,24 @@ long sys_chdir(const char *path) {
     return 0;
 }
 
+long sys_lseek64(int fd, long offset, int whence) {
+    if (fd < 0 || fd >= 16) return -1;
+    struct task_struct* curr = get_current();
+    struct file* file = curr->fd_table[fd];
+    if (!file) return -1;
+
+    return vfs_lseek64(file, offset, whence);
+}
+
+long sys_ioctl(int fd, unsigned long request, void* arg) {
+    if (fd < 0 || fd >= 16) return -1;
+    struct task_struct* curr = get_current();
+    struct file* file = curr->fd_table[fd];
+    if (!file) return -1;
+
+    return vfs_ioctl(file, request, arg);
+}
+
 
 long do_mmap(void *addr, unsigned long length, int prot, int flags) {
     if (length == 0) return -1;
@@ -287,6 +305,12 @@ void syscall_handler(struct trap_frame *tf) {
             break;
         case SYS_chdir:
             ret = sys_chdir((const char*)tf->a0);
+            break;
+        case SYS_lseek64:
+            ret = sys_lseek64((int)tf->a0, (long)tf->a1, (int)tf->a2);
+            break;
+        case SYS_ioctl:
+            ret = sys_ioctl((int)tf->a0, (unsigned long)tf->a1, (void*)tf->a2);
             break;
         default:
             uart_puts("Unknown syscall: ");

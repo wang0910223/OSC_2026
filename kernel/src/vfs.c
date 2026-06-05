@@ -195,6 +195,28 @@ int vfs_write(struct file* file, const void* buf, size_t len) {
     return file->f_ops->write(file, buf, len);
 }
 
+long vfs_lseek64(struct file* file, long offset, int whence) {
+    if (!file) return -1;
+    if (file->f_ops->lseek64) {
+        return file->f_ops->lseek64(file, offset, whence);
+    }
+    // Default fallback for SEEK_SET
+    if (whence == 0) {
+        if (offset < 0) return -1;
+        file->f_pos = offset;
+        return file->f_pos;
+    }
+    return -1;
+}
+
+int vfs_ioctl(struct file* file, unsigned long request, void* arg) {
+    if (!file) return -1;
+    if (file->f_ops->ioctl) {
+        return file->f_ops->ioctl(file, request, arg);
+    }
+    return -1;
+}
+
 int vfs_lookup(const char* pathname, struct vnode** target) {
     char norm_path[PATH_MAX];
     struct task_struct* curr_task = get_current();

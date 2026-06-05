@@ -241,6 +241,15 @@ void main(int hart_id, void *dtb_ptr)
     vfs_mkdir("/ramfs");
     vfs_mount("/ramfs", "ramfs");
 
+    // Mount devfs for Advanced Exercise 1
+    struct filesystem devfs = {
+        .name = "devfs",
+        .setup_mount = devfs_setup_mount
+    };
+    register_filesystem(&devfs);
+    vfs_mkdir("/dev");
+    vfs_mount("/dev", "devfs");
+
     // lab7 Basic Exercise 4
     vfs_basic4_test();
 

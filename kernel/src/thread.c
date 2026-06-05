@@ -397,6 +397,17 @@ int user_program_execute(const char *path) {
         task->vma_list = stack_vma;
     }
     
+    // Open /dev/uart 3 times for stdin, stdout, stderr
+    struct file *f0 = NULL;
+    struct file *f1 = NULL;
+    struct file *f2 = NULL;
+    vfs_open("/dev/uart", 0, &f0);
+    vfs_open("/dev/uart", 0, &f1);
+    vfs_open("/dev/uart", 0, &f2);
+    task->fd_table[0] = f0;
+    task->fd_table[1] = f1;
+    task->fd_table[2] = f2;
+
     asm volatile("csrs sstatus, %0" :: "r"(saved_sstatus & 2));
 
     return task->pid;

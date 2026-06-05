@@ -110,7 +110,7 @@ static int fw_cfg_find_file(const char* name) {
             : "memory");                            \
     })
 
-static void flush_dcache(void* addr, unsigned long len) {
+void video_flush_dcache(void* addr, unsigned long len) {
 #ifndef QEMU
     unsigned long start = (unsigned long)addr & ~(CACHE_BLOCK_SIZE - 1);
     __sync_synchronize();
@@ -159,6 +159,6 @@ void video_bmp_display(unsigned int* bmp_image, int width, int height) {
     for (int y = 0; y < height; y++) {
         void* dst = fb + (start_y + y) * FB_WIDTH + start_x;
         memcpy(dst, bmp_image + y * width, width * sizeof(unsigned int));
-        flush_dcache(dst, width * sizeof(unsigned int));
+        video_flush_dcache(dst, width * sizeof(unsigned int));
     }
 }
