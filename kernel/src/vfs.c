@@ -18,11 +18,16 @@ void normalize_path(const char* cwd, const char* path, char* out) {
     if (path[0] == '/') {
         strncpy(temp, path, sizeof(temp) - 1);
     } else {
+        // if it's a relative path, we need to combine it with the cwd
         int cwd_len = strlen(cwd);
         strncpy(temp, cwd, sizeof(temp) - 1);
+
+        // append a '/' to the cwd
         if (cwd_len > 0 && cwd[cwd_len - 1] != '/') {
             strncat(temp, "/", sizeof(temp) - strlen(temp) - 1);
         }
+
+        // concate the relative path to the cwd
         strncat(temp, path, sizeof(temp) - strlen(temp) - 1);
     }
     temp[sizeof(temp) - 1] = '\0';
@@ -33,15 +38,17 @@ void normalize_path(const char* cwd, const char* path, char* out) {
     
     char* p = temp;
     while (*p) {
+        // ignore multiple slashes and separate components
         while (*p == '/') {
             *p = '\0';
             p++;
         }
-        if (!*p) break;
+        if (!*p) break;  // parsing end
         
         char* start = p;
         while (*p && *p != '/') p++;
         
+        // find the next slash, replace it with '\0' to separate the component
         if (*p == '/') {
             *p = '\0';
             p++;
@@ -172,13 +179,13 @@ int vfs_open(const char* pathname, int flags, struct file** target) {
 }
 
 int vfs_close(struct file* file) {
-    uart_puts("[vfs_close] entered\n");
+    // uart_puts("[vfs_close] entered\n");
     if (!file) return -1;
     file->ref_count--;
     if (file->ref_count > 0) {
         return 0;
     }
-    uart_puts("[vfs_close] calling f_ops->close\n");
+    // uart_puts("[vfs_close] calling f_ops->close\n");
     return file->f_ops->close(file);
 }
 

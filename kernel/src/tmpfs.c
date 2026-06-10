@@ -92,9 +92,9 @@ static int tmpfs_open(struct vnode* file_node, struct file** target) {
 }
 
 static int tmpfs_close(struct file* file) {
-    uart_puts("[tmpfs_close] entered, freeing file\n");
+    // uart_puts("[tmpfs_close] entered, freeing file\n");
     kfree(file);
-    uart_puts("[tmpfs_close] freed file, returning\n");
+    // uart_puts("[tmpfs_close] freed file, returning\n");
     return 0;
 }
 

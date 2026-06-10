@@ -75,6 +75,9 @@ static int devfs_fb_write(struct file* file, const void* buf, size_t len) {
     return len;
 }
 
+/*
+ * set the file position (file->f_pos)
+ */
 static long devfs_fb_lseek64(struct file* file, long offset, int whence) {
     if (whence == 0) { // SEEK_SET
         if (offset < 0 || offset > FB_WIDTH * FB_HEIGHT * FB_BPP) return -1;
@@ -148,6 +151,10 @@ static struct vnode_operations devfs_vnode_ops = {
     .mkdir = devfs_mkdir
 };
 
+
+/*
+ * Build root node, uart node, and fb node
+ */
 int devfs_setup_mount(struct filesystem* fs, struct mount* mnt) {
     // Create root vnode of devfs
     struct vnode* root_node = kmalloc(sizeof(struct vnode));

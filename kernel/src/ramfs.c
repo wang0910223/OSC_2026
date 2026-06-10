@@ -85,9 +85,6 @@ static unsigned long align4_ramfs(unsigned long x) {
 }
 
 int ramfs_setup_mount(struct filesystem* fs, struct mount* mnt) {
-    // uart_puts("[ramfs_setup_mount] entered, cpio_addr: ");
-    // uart_hex((unsigned long)cpio_addr);
-    // uart_puts("\n");
 
     struct vnode* root_node = ramfs_create_vnode(RAMFS_DIR, "", NULL, 0);
     if (!root_node) {
@@ -105,6 +102,8 @@ int ramfs_setup_mount(struct filesystem* fs, struct mount* mnt) {
     
     char* ptr = (char*)cpio_addr;
     int index = 0;
+
+    // cpio parsing
     while (1) {
         struct cpio_newc_header* hdr = (struct cpio_newc_header*)ptr;
         
@@ -112,9 +111,6 @@ int ramfs_setup_mount(struct filesystem* fs, struct mount* mnt) {
             hdr->c_magic[1] != '7' ||
             hdr->c_magic[2] != '0' ||
             hdr->c_magic[3] != '7') {
-            // uart_puts("[ramfs_setup_mount] magic header mismatch at ptr: ");
-            // uart_hex((unsigned long)ptr);
-            // uart_puts("\n");
             break;
         }
         
@@ -161,7 +157,10 @@ int ramfs_setup_mount(struct filesystem* fs, struct mount* mnt) {
             char segment[RAMFS_MAX_FILE_NAME];
             char* p = clean_name;
             
+            // since the file name may be a nested-path name (e.g. "a/b/c"), 
+            // we need to parse the path and create the directory structure
             while (*p) {
+                // extract the first component name
                 int s_idx = 0;
                 while (*p && *p != '/') {
                     if (s_idx < RAMFS_MAX_FILE_NAME - 1) {
@@ -171,12 +170,14 @@ int ramfs_setup_mount(struct filesystem* fs, struct mount* mnt) {
                 }
                 segment[s_idx] = '\0';
                 
+                // check if it's the last component name
                 int is_last = (*p == '\0' || (*p == '/' && *(p+1) == '\0'));
                 if (*p == '/') p++;
                 
                 struct ramfs_vnode* curr_rvn = curr_node->internal;
                 struct vnode* next_node = NULL;
-                
+
+                // look for the next node in the directory
                 for (int i = 0; i < RAMFS_MAX_DIR_ENTRY; i++) {
                     if (curr_rvn->entry[i]) {
                         struct ramfs_vnode* entry_rvn = curr_rvn->entry[i]->internal;
@@ -188,7 +189,9 @@ int ramfs_setup_mount(struct filesystem* fs, struct mount* mnt) {
                 }
                 
                 if (is_last) {
+                    // if the next node is not found, create it
                     if (!next_node) {
+                        // grep -r "S_IFMT" /usr/include/   (find the file type mask)
                         enum ramfs_node_type ftype = ((mode & 0170000) == 0040000) ? RAMFS_DIR : RAMFS_FILE;
                         const char* dptr = (ftype == RAMFS_FILE) ? file_data : NULL;
                         struct vnode* new_vn = ramfs_create_vnode(ftype, segment, dptr, filesize);
@@ -206,6 +209,7 @@ int ramfs_setup_mount(struct filesystem* fs, struct mount* mnt) {
                         }
                     }
                 } else {
+                    // if the next node is not found, create it
                     if (!next_node) {
                         struct vnode* new_vn = ramfs_create_vnode(RAMFS_DIR, segment, NULL, 0);
                         int added = 0;
